@@ -6,6 +6,12 @@
 [![Electron 35](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Release v1.0.0](https://img.shields.io/badge/download-v1.0.0%20(.exe)-brightgreen?logo=github&logoColor=white)](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)
+
+> ### Download for Windows
+> **[Download Quick.AI.Overlay.1.0.0.exe](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)** (~80 MB, portable — no install required) · [All Releases](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)
+>
+> *Windows SmartScreen note: the binary is unsigned, so on first launch click **More info → Run anyway**.*
 
 A minimalist, always-on-top AI lookup overlay for Windows that sleeps as a tiny **8 px dot** in the corner of your screen. Hover over it (or press `Alt + Space`) to bring up your AI assistant immediately with **1%–100% adjustable opacity** and a **fully transparent, text-only interface** — no clutter, no taskbar entry, no reload delays.
 

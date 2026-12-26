@@ -6,6 +6,12 @@
 [![Electron 35](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Release v1.0.0](https://img.shields.io/badge/download-v1.0.0%20(.exe)-brightgreen?logo=github&logoColor=white)](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)
+
+> ### Tải xuống cho Windows
+> **[Tải trực tiếp Quick.AI.Overlay.1.0.0.exe](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)** (~80 MB, bản portable — không cần cài đặt) · [Tất cả phiên bản](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)
+>
+> *Lưu ý Windows SmartScreen: file `.exe` chưa ký số, lần đầu mở bấm **More info → Run anyway**.*
 
 Ứng dụng tra cứu AI siêu gọn luôn nổi trên cùng (always-on-top) dành cho Windows. Khi không dùng, app thu gọn thành **1 dấu chấm nhỏ `8 px`** ở góc màn hình. Rê chuột (hoặc bấm `Alt + Space`) để mở ngay khung tra cứu AI với **độ mờ tùy chỉnh `1%–100%`** và **giao diện trong suốt hoàn toàn, chỉ chữ phẳng** — không chiếm thanh Taskbar, không tải lại trang khi đóng/mở.
 
