@@ -2,6 +2,7 @@
 
 **English** · [Tiếng Việt](README.vi.md)
 
+[![CI](https://github.com/liliustwocout/quick-ai-overlay/actions/workflows/ci.yml/badge.svg)](https://github.com/liliustwocout/quick-ai-overlay/actions/workflows/ci.yml)
 [![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)](https://github.com/liliustwocout/quick-ai-overlay)
 [![Electron 35](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -11,7 +12,11 @@
 > ### Download for Windows
 > **[Download Quick.AI.Overlay.1.0.0.exe](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)** (~80 MB, portable — no install required) · [All Releases](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)
 >
-> *Windows SmartScreen note: the binary is unsigned, so on first launch click **More info → Run anyway**.*
+> *Builds & checksums (`SHA256SUMS.txt`) are automated via [GitHub Actions](https://github.com/liliustwocout/quick-ai-overlay/actions). Because the binary is unsigned, Windows SmartScreen may prompt on first launch (**More info → Run anyway**).*
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Quick AI Overlay Demo" width="820" />
+</p>
 
 A minimalist, always-on-top AI lookup overlay for Windows that sleeps as a tiny **8 px dot** in the corner of your screen. Hover over it (or press `Alt + Space`) to bring up your AI assistant immediately with **1%–100% adjustable opacity** and a **fully transparent, text-only interface** — no clutter, no taskbar entry, no reload delays.
 
@@ -186,6 +191,16 @@ quick-ai-overlay/
 - **Windows only:** Window opacity layering, taskbar hiding, and GDI+ capture rely on Win32 / DWM APIs.
 - **Web AI transparency:** Genuine Chrome/Edge windows apply uniform opacity (`LWA_ALPHA`) across both text and page background. Use the **`Chat`** (API) tab for true 100% background-free, text-only transparency.
 - **Unsigned portable binary:** `electron-builder` is configured with `signAndEditExecutable: false`, so Windows SmartScreen may show an unrecognized-app prompt the first time you run a self-built `.exe`.
+
+---
+
+## Roadmap
+
+- [ ] Region/area screenshot selector (snip a specific part of the screen instead of full display)
+- [ ] In-app hotkey remapping UI
+- [ ] Click-through toggle mode (read answers while clicking straight through the overlay)
+- [ ] English / Vietnamese UI language toggle
+- [ ] Optional auto-update check against GitHub Releases
 
 ---
 

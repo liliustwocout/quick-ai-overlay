@@ -2,6 +2,7 @@
 
 [English](README.md) · **Tiếng Việt**
 
+[![CI](https://github.com/liliustwocout/quick-ai-overlay/actions/workflows/ci.yml/badge.svg)](https://github.com/liliustwocout/quick-ai-overlay/actions/workflows/ci.yml)
 [![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white)](https://github.com/liliustwocout/quick-ai-overlay)
 [![Electron 35](https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -11,7 +12,11 @@
 > ### Tải xuống cho Windows
 > **[Tải trực tiếp Quick.AI.Overlay.1.0.0.exe](https://github.com/liliustwocout/quick-ai-overlay/releases/download/v1.0.0/Quick.AI.Overlay.1.0.0.exe)** (~80 MB, bản portable — không cần cài đặt) · [Tất cả phiên bản](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)
 >
-> *Lưu ý Windows SmartScreen: file `.exe` chưa ký số, lần đầu mở bấm **More info → Run anyway**.*
+> *Quá trình build & mã kiểm tra `SHA256SUMS.txt` được tự động hóa qua [GitHub Actions](https://github.com/liliustwocout/quick-ai-overlay/actions). Do file `.exe` chưa ký số, lần đầu mở Windows SmartScreen có thể cảnh báo (**More info → Run anyway**).*
+
+<p align="center">
+  <img src="assets/demo.gif" alt="Quick AI Overlay Demo" width="820" />
+</p>
 
 Ứng dụng tra cứu AI siêu gọn luôn nổi trên cùng (always-on-top) dành cho Windows. Khi không dùng, app thu gọn thành **1 dấu chấm nhỏ `8 px`** ở góc màn hình. Rê chuột (hoặc bấm `Alt + Space`) để mở ngay khung tra cứu AI với **độ mờ tùy chỉnh `1%–100%`** và **giao diện trong suốt hoàn toàn, chỉ chữ phẳng** — không chiếm thanh Taskbar, không tải lại trang khi đóng/mở.
 
@@ -186,6 +191,16 @@ quick-ai-overlay/
 - **Chỉ hỗ trợ Windows:** Tính năng chỉnh opacity HWND, ẩn Taskbar và chụp màn hình GDI+ dựa trên Win32/DWM.
 - **Độ trong suốt của tab web:** Cửa sổ Chrome/Edge thật chỉ áp `LWA_ALPHA` đều cho cả nền lẫn chữ. Nếu muốn **trong suốt 100% không nền chỉ còn chữ**, hãy dùng tab **`Chat`**.
 - **File `.exe` chưa ký số:** Cấu hình build đặt `signAndEditExecutable: false`, nên Windows SmartScreen có thể cảnh báo khi chạy file tự build lần đầu.
+
+---
+
+## Lộ trình phát triển (Roadmap)
+
+- [ ] Chọn vùng chụp màn hình tùy ý (thay vì chụp toàn bộ màn hình)
+- [ ] Giao diện tùy chỉnh phím tắt ngay trong Settings
+- [ ] Chế độ click xuyên qua (click-through) khi đang đọc đáp án
+- [ ] Chuyển đổi ngôn ngữ giao diện Anh / Việt
+- [ ] Tự kiểm tra bản cập nhật mới từ GitHub Releases
 
 ---
 
