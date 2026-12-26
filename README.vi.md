@@ -55,6 +55,14 @@ Quick AI Overlay kết hợp **2 chế độ** ngay trên cùng 1 thanh điều 
 
 ## Cài đặt & chạy nhanh
 
+### Cách 1: Tải file `.exe` dùng ngay (Khuyên dùng)
+
+Tải bản portable mới nhất tại **[GitHub Releases](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)** và mở thẳng `Quick AI Overlay 1.0.0.exe` — không cần cài đặt hay cài Node.js.
+
+> **Lưu ý:** Do file `.exe` chưa ký số, Windows SmartScreen có thể hiện cảnh báo lần đầu (**More info → Run anyway**).
+
+### Cách 2: Chạy từ mã nguồn
+
 ```bash
 # Clone mã nguồn
 git clone https://github.com/liliustwocout/quick-ai-overlay.git

@@ -55,6 +55,14 @@ Quick AI Overlay supports **two complementary modes** inside one compact control
 
 ## Quick Start
 
+### Option 1: Download Prebuilt `.exe` (Recommended)
+
+Download the latest portable Windows executable from **[GitHub Releases](https://github.com/liliustwocout/quick-ai-overlay/releases/latest)** and run `Quick AI Overlay 1.0.0.exe` directly — no installation or Node.js required.
+
+> **Note:** Because the binary is unsigned, Windows SmartScreen may prompt on first run (**More info → Run anyway**).
+
+### Option 2: Run from Source
+
 ```bash
 # Clone the repository
 git clone https://github.com/liliustwocout/quick-ai-overlay.git
