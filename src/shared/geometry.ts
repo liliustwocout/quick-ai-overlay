@@ -121,6 +121,25 @@ export function isPointInRect(point: Point, rect: Rect, margin = 0): boolean {
   );
 }
 
+/** Anything smaller is a click or a slip of the mouse, not a selection. */
+export const MIN_REGION_SIZE = 8;
+
+/** Turns a drag, given relative to the display's top-left corner, into a screen rect. */
+export function regionFromDrag(start: Point, end: Point, display: Rect): Rect | null {
+  const clampX = (x: number) => Math.min(Math.max(Math.round(x), 0), display.width);
+  const clampY = (y: number) => Math.min(Math.max(Math.round(y), 0), display.height);
+  const left = Math.min(clampX(start.x), clampX(end.x));
+  const top = Math.min(clampY(start.y), clampY(end.y));
+  const width = Math.max(clampX(start.x), clampX(end.x)) - left;
+  const height = Math.max(clampY(start.y), clampY(end.y)) - top;
+
+  // Written so that NaN fails the check too.
+  if (!(width >= MIN_REGION_SIZE && height >= MIN_REGION_SIZE)) {
+    return null;
+  }
+  return { x: display.x + left, y: display.y + top, width, height };
+}
+
 export function nextCorner(corner: Corner): Corner {
   const index = CORNERS.indexOf(corner);
   return CORNERS[(index + 1) % CORNERS.length];

@@ -82,6 +82,15 @@ public class Win32Overlay {
     [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiFlag);
 
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, out IntPtr pvParam, uint fWinIni);
+
+    [DllImport("user32.dll")]
+    private static extern uint MapVirtualKeyEx(uint uCode, uint uMapType, IntPtr dwhkl);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState, StringBuilder pwszBuff, int cchBuff, uint wFlags, IntPtr dwhkl);
+
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
     public const long WS_CAPTION = 0x00C00000L;
@@ -114,6 +123,11 @@ public class Win32Overlay {
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOZORDER = 0x0004;
     public const uint WM_CLOSE = 0x0010;
+    private const uint SPI_GETDEFAULTINPUTLANG = 0x0059;
+    private const int VK_CONTROL = 0x11;
+    private const int VK_MENU = 0x12;
+    // Leaves the keyboard state alone, so a pending dead key is not swallowed.
+    private const uint TOUNICODE_KEEP_STATE = 0x4;
 
     public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
@@ -183,6 +197,27 @@ public class Win32Overlay {
         int adjH = Math.Max(100, height + insetTop + insetBottom);
 
         SetWindowPos(hWnd, HWND_TOPMOST, adjX, adjY, adjW, adjH, extraFlags);
+    }
+
+    public static IntPtr GetDefaultKeyboardLayout() {
+        IntPtr layout;
+        return SystemParametersInfo(SPI_GETDEFAULTINPUTLANG, 0, out layout, 0) ? layout : IntPtr.Zero;
+    }
+
+    // Letters that type a character together with AltGr, which Windows reports as Ctrl+Alt.
+    public static string GetAltGrLetters(IntPtr layout) {
+        byte[] state = new byte[256];
+        state[VK_CONTROL] = 0x80;
+        state[VK_MENU] = 0x80;
+        StringBuilder letters = new StringBuilder();
+        for (uint vk = 'A'; vk <= 'Z'; vk++) {
+            StringBuilder typed = new StringBuilder(8);
+            uint scanCode = MapVirtualKeyEx(vk, 0, layout);
+            if (ToUnicodeEx(vk, scanCode, state, typed, typed.Capacity, TOUNICODE_KEEP_STATE, layout) != 0) {
+                letters.Append((char)vk);
+            }
+        }
+        return letters.ToString();
     }
 
     public static string GetClass(IntPtr hWnd) {
@@ -464,6 +499,10 @@ while ($running) {
                     [Win32Overlay]::StripWindowChrome($h)
                 }
                 Write-JsonResponse @{ id = $reqId; ok = $true }
+            }
+            'altGrLetters' {
+                $letters = [Win32Overlay]::GetAltGrLetters([Win32Overlay]::GetDefaultKeyboardLayout())
+                Write-JsonResponse @{ id = $reqId; ok = $true; letters = $letters }
             }
             'captureScreen' {
                 $maxW = if ($null -ne $req.maxWidth) { [int]$req.maxWidth } else { 1920 }

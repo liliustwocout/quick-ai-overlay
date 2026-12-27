@@ -97,6 +97,10 @@ const CORNER_LABELS: Array<{ id: Corner; label: string }> = [
   { id: 'top-right', label: 'Top Right' },
 ];
 
+function withHotkey(label: string, hotkey: string | null | undefined): string {
+  return hotkey ? `${label} (${hotkey})` : label;
+}
+
 export class TrayManager {
   private tray: Tray | null = null;
   private readonly windowManager: WindowManager;
@@ -107,7 +111,6 @@ export class TrayManager {
 
   init(): void {
     this.tray = new Tray(createTrayIcon());
-    this.tray.setToolTip('Quick AI Overlay (Alt+Space)');
     this.tray.on('click', () => {
       this.windowManager.toggleExpand();
     });
@@ -117,7 +120,8 @@ export class TrayManager {
   private buildMenu(): Menu {
     const config = this.windowManager.getConfig();
     const isVisible = this.windowManager.isPanelVisible();
-    const isHidden = this.windowManager.isStealthHidden();
+    const isHidden = this.windowManager.isFullyHidden();
+    const hotkeys = this.windowManager.getHotkeys();
     const installed = detectBrowsers();
     const hasChrome = installed.some((b) => b.kind === 'chrome');
     const hasEdge = installed.some((b) => b.kind === 'edge');
@@ -130,26 +134,32 @@ export class TrayManager {
 
     return Menu.buildFromTemplate([
       {
-        label: isVisible ? 'Collapse to Dot (Alt+Space)' : 'Open Panel (Alt+Space)',
+        label: withHotkey(isVisible ? 'Collapse to Dot' : 'Open Panel', hotkeys?.toggle),
         click: () => this.windowManager.toggleExpand(),
       },
       {
-        label: 'Capture Screen & Ask AI (Ctrl+Alt+Q)',
+        label: withHotkey('Ask About an Area', hotkeys?.captureRegion),
+        click: () => {
+          void this.windowManager.captureRegionAndAsk();
+        },
+      },
+      {
+        label: withHotkey('Ask About the Whole Screen', hotkeys?.captureScreen),
         click: () => {
           void this.windowManager.captureScreenAndAsk();
         },
       },
       {
-        label: 'Pin Open (Ctrl+Alt+P)',
+        label: withHotkey('Pin Open', hotkeys?.pin),
         type: 'checkbox',
         checked: config.pinned,
         click: (item) => this.windowManager.setPinned(item.checked),
       },
       {
-        label: 'Hide Dot Completely (Ctrl+Alt+H)',
+        label: withHotkey('Hide Dot Completely', hotkeys?.hide),
         type: 'checkbox',
         checked: isHidden,
-        click: () => this.windowManager.toggleStealthHide(),
+        click: () => this.windowManager.toggleFullyHidden(),
       },
       { type: 'separator' },
       {
@@ -167,7 +177,7 @@ export class TrayManager {
         label: 'Settings',
         submenu: [
           {
-            label: 'Text Color (Ctrl+Alt+T)',
+            label: withHotkey('Text Color', hotkeys?.theme),
             submenu: [
               {
                 label: 'Black (#000000)',
@@ -262,7 +272,16 @@ export class TrayManager {
     if (!this.tray || this.tray.isDestroyed()) {
       return;
     }
+    this.tray.setToolTip(withHotkey('Quick AI Overlay', this.windowManager.getHotkeys()?.toggle));
     this.tray.setContextMenu(this.buildMenu());
+  }
+
+  notifyHotkeyChanges(changes: string): void {
+    this.tray?.displayBalloon({
+      iconType: 'info',
+      title: 'Some shortcuts are different on this PC',
+      content: changes,
+    });
   }
 
   showContextMenu(): void {

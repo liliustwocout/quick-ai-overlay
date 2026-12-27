@@ -140,6 +140,12 @@ export class Win32Bridge {
     return Boolean(res.pong);
   }
 
+  /** Letters that AltGr types on the default Windows keyboard, e.g. Q for "@" in German. */
+  async getAltGrKeys(): Promise<string[]> {
+    const res = await this.send<{ letters?: string }>({ cmd: 'altGrLetters' }, 8000);
+    return typeof res.letters === 'string' ? [...res.letters] : [];
+  }
+
   async findBrowserPid(profileDir: string, exeName: string): Promise<number | null> {
     const res = await this.send<{ pid: number | null }>({
       cmd: 'findBrowserPid',

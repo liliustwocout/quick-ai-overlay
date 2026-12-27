@@ -190,14 +190,14 @@ export class AiClient {
 
     if (config.backend !== 'custom' && !config.apiKey.trim()) {
       callbacks.onError(
-        `Chưa có API key cho ${config.backend}. Mở Settings (⚙) để dán key (Gemini có gói miễn phí tại Google AI Studio).`
+        `No API key for ${config.backend} yet. Open Settings (⚙) to paste one. Gemini has a free tier in Google AI Studio.`
       );
       return;
     }
 
     if (config.backend === 'deepseek' && messages.some((m) => Boolean(m.imageBase64))) {
       callbacks.onError(
-        'DeepSeek API hiện chỉ hỗ trợ văn bản (chưa hỗ trợ ảnh chụp màn hình). Để chụp màn hình (Ctrl+Alt+Q), hãy chọn Gemini (miễn phí), OpenAI hoặc OpenRouter trong Settings.'
+        'DeepSeek only accepts text, not screenshots. To ask about your screen, switch to Gemini, OpenAI or OpenRouter in Settings (⚙).'
       );
       return;
     }

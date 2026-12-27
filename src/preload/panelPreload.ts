@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('panelAPI', {
   resizePanel: (width: number, height: number): void =>
     ipcRenderer.send('panel:resize-panel', { width, height }),
   captureAndAsk: (prompt?: string): void => ipcRenderer.send('panel:capture-and-ask', prompt),
+  captureRegion: (prompt?: string): void => ipcRenderer.send('panel:capture-region', prompt),
 
   sendChat: (messages: ChatMessage[]): void => ipcRenderer.send('chat:send', messages),
   abortChat: (): void => ipcRenderer.send('chat:abort'),

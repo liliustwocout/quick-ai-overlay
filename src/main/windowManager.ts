@@ -1,5 +1,5 @@
 import path from 'path';
-import { app, BrowserWindow, desktopCapturer, screen, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, screen, shell, type Display } from 'electron';
 import {
   clampOpacity,
   clampRectToWorkArea,
@@ -10,8 +10,11 @@ import {
   stepOpacity,
   unionRects,
 } from '../shared/geometry';
+import type { ActiveHotkeys } from '../shared/hotkeys';
+import { buildScreenshotPrompt, SCREENSHOT_QUESTION } from '../shared/prompts';
 import { DEFAULT_PROVIDERS, getProviderById, normalizeUrl } from '../shared/providers';
 import {
+  DEFAULT_CONFIG,
   IPC,
   type AiApiConfig,
   type AppConfig,
@@ -26,6 +29,7 @@ import {
 import { AiClient } from './aiClient';
 import { BrowserController } from './browserController';
 import type { ConfigStore } from './config';
+import { RegionSelector } from './regionSelector';
 import { Win32Bridge } from './win32Bridge';
 
 export const DOT_WINDOW_SIZE = 18;
@@ -34,6 +38,10 @@ export const PANEL_MARGIN = 12;
 export const TOOLBAR_HEIGHT = 58;
 const POLL_INTERVAL_MS = 140;
 const CURSOR_GRACE_MARGIN_PX = 16;
+// Long enough for Windows to repaint after our own windows are hidden.
+const HIDE_SETTLE_MS = 120;
+const CAPTURE_MAX_WIDTH = 1920;
+const CAPTURE_MAX_HEIGHT = 1080;
 
 function rectsClose(a: Rect, b: Rect, tolerance = 2): boolean {
   return (
@@ -58,6 +66,7 @@ export class WindowManager {
   private readonly bridge: Win32Bridge;
   private readonly browserController: BrowserController;
   private readonly aiClient: AiClient;
+  private readonly regionSelector = new RegionSelector();
 
   private dotWindow: BrowserWindow | null = null;
   private toolbarWindow: BrowserWindow | null = null;
@@ -65,6 +74,7 @@ export class WindowManager {
   private pollTimer: NodeJS.Timeout | null = null;
   private pollInFlight = false;
   private outsideSince: number | null = null;
+  private holdOpenUntilHover = false;
   private lastBrowserDipRect: Rect | null = null;
   private customUrl: string | null = null;
   private customUrlActive = false;
@@ -79,6 +89,7 @@ export class WindowManager {
   private isSyncingMove = false;
   private lastToolbarMoveAt = 0;
   private statusMessage: string | null = null;
+  private hotkeys: ActiveHotkeys | null = null;
 
   constructor(
     configStore: ConfigStore,
@@ -133,8 +144,18 @@ export class WindowManager {
     );
   }
 
-  isStealthHidden(): boolean {
+  isFullyHidden(): boolean {
     return this.isHidden;
+  }
+
+  getHotkeys(): ActiveHotkeys | null {
+    return this.hotkeys;
+  }
+
+  setHotkeys(hotkeys: ActiveHotkeys): void {
+    this.hotkeys = hotkeys;
+    this.broadcastState();
+    this.onStateChanged?.();
   }
 
   getConfig(): AppConfig {
@@ -151,6 +172,7 @@ export class WindowManager {
       isChatMode: this.isChatMode(),
       statusMessage: this.statusMessage,
       hidden: this.isHidden,
+      hotkeys: this.hotkeys,
       providers: DEFAULT_PROVIDERS,
     };
   }
@@ -513,8 +535,18 @@ export class WindowManager {
     void this.showProviderWindow(key, url, browser, focus, false);
   }
 
+  /** Opens the panel and keeps it open until the cursor has been over it once. */
+  openAndHold(): void {
+    if (this.isCapturing) {
+      return;
+    }
+    this.holdOpenUntilHover = true;
+    this.expand(true);
+  }
+
   collapse(): void {
     this.stopPoll();
+    this.holdOpenUntilHover = false;
     if (this.blurRefreshTimer) {
       clearTimeout(this.blurRefreshTimer);
       this.blurRefreshTimer = null;
@@ -538,14 +570,21 @@ export class WindowManager {
   }
 
   toggleExpand(): void {
+    if (this.isCapturing) {
+      return;
+    }
     if (this.isPanelVisible()) {
       this.collapse();
     } else {
-      this.expand(true);
+      // Opened from the keyboard or the tray, so the cursor is usually somewhere else.
+      this.openAndHold();
     }
   }
 
-  toggleStealthHide(): void {
+  toggleFullyHidden(): void {
+    if (this.isCapturing) {
+      return;
+    }
     this.isHidden = !this.isHidden;
     if (this.isHidden) {
       this.stopPoll();
@@ -572,7 +611,7 @@ export class WindowManager {
     this.onStateChanged?.();
 
     if (!this.isPanelVisible()) {
-      this.expand(true);
+      this.openAndHold();
       return;
     }
 
@@ -700,54 +739,47 @@ export class WindowManager {
     this.aiClient.abort();
   }
 
+  /** Asks about the whole screen in the background; the panel only comes back if it was open. */
   async captureScreenAndAsk(customPrompt?: string): Promise<void> {
+    await this.captureAndAsk(customPrompt, false);
+  }
+
+  /** Lets the user drag over part of the screen, then opens the panel with the answer. */
+  async captureRegionAndAsk(customPrompt?: string): Promise<void> {
+    await this.captureAndAsk(customPrompt, true);
+  }
+
+  private async captureAndAsk(customPrompt: string | undefined, pickRegion: boolean): Promise<void> {
     if (this.isCapturing) {
       return;
     }
     this.isCapturing = true;
     const wasPanelVisible = this.isPanelVisible();
+    const reveal = pickRegion || wasPanelVisible;
 
     try {
-      if (wasPanelVisible) {
-        this.stopPoll();
-        // Hide overlay and Chrome briefly so the screenshot never includes our own UI.
-        if (this.toolbarWindow && !this.toolbarWindow.isDestroyed()) {
-          this.toolbarWindow.hide();
-        }
-        await this.browserController.hideAll().catch(() => {});
-        await new Promise((resolve) => setTimeout(resolve, 120));
+      if (reveal) {
+        await this.hideOwnWindows();
       }
 
       const display =
         screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ?? screen.getPrimaryDisplay();
-      const physBounds = screen.dipToScreenRect(null, display.bounds);
-
-      let imageBase64 = '';
-      try {
-        const shot = await this.bridge.captureScreen(physBounds, 1920, 1080, 82);
-        imageBase64 = shot.base64;
-      } catch (gdiErr) {
-        console.warn('[windowManager] Win32 GDI capture failed, trying desktopCapturer:', gdiErr);
-        const rawW = Math.max(1, Math.round(display.size.width * display.scaleFactor));
-        const rawH = Math.max(1, Math.round(display.size.height * display.scaleFactor));
-        const scale = Math.min(1, 1920 / rawW, 1080 / rawH);
-        const thumbW = Math.max(320, Math.round(rawW * scale));
-        const thumbH = Math.max(180, Math.round(rawH * scale));
-        const sources = await desktopCapturer.getSources({
-          types: ['screen'],
-          thumbnailSize: { width: thumbW, height: thumbH },
-        });
-        if (sources.length > 0) {
-          const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-          const jpegBuf = source.thumbnail.toJPEG(82);
-          if (jpegBuf.length > 0) {
-            imageBase64 = jpegBuf.toString('base64');
-          }
+      const area = pickRegion ? await this.regionSelector.select(display.bounds) : display.bounds;
+      if (!area) {
+        if (wasPanelVisible) {
+          this.expand(true);
+        } else {
+          this.showDot();
         }
+        return;
       }
 
+      if (reveal) {
+        await new Promise((resolve) => setTimeout(resolve, HIDE_SETTLE_MS));
+      }
+      const imageBase64 = await this.grabScreen(display, area, pickRegion ? 90 : 82);
       if (!imageBase64) {
-        throw new Error('Ảnh chụp màn hình bị trống.');
+        throw new Error('the screenshot came back empty.');
       }
 
       const config = this.configStore.get();
@@ -759,18 +791,20 @@ export class WindowManager {
       this.broadcastState();
       this.onStateChanged?.();
 
-      // Silent background capture: only re-show if the panel was already open.
-      if (wasPanelVisible) {
-        this.expand(false);
+      if (reveal) {
+        this.showCaptureResult();
       }
 
-      const prompt =
-        customPrompt && customPrompt.trim()
-          ? customPrompt.trim()
-          : 'Xem ảnh màn hình này và trả lời đáp án ngắn gọn nhất có thể.';
+      const typed = customPrompt?.trim() ?? '';
       if (this.toolbarWindow && !this.toolbarWindow.isDestroyed()) {
         this.toolbarWindow.webContents.send(IPC.CHAT_SCREENSHOT_TRIGGERED, {
-          prompt,
+          prompt:
+            typed ||
+            buildScreenshotPrompt(
+              config.aiApi.systemPrompt,
+              app.getPreferredSystemLanguages()[0] ?? app.getLocale()
+            ),
+          label: typed || SCREENSHOT_QUESTION,
           imageBase64,
           imageMimeType: 'image/jpeg',
         });
@@ -779,16 +813,72 @@ export class WindowManager {
       this.customUrlActive = false;
       this.configStore.update({ activeProvider: 'chat' });
       this.broadcastState();
-      if (wasPanelVisible) {
-        this.expand(true);
+      if (reveal) {
+        this.showCaptureResult();
       }
       const msg = err instanceof Error ? err.message : String(err);
       if (this.toolbarWindow && !this.toolbarWindow.isDestroyed()) {
-        this.toolbarWindow.webContents.send(IPC.CHAT_ERROR, `Lỗi chụp màn hình: ${msg}`);
+        this.toolbarWindow.webContents.send(IPC.CHAT_ERROR, `Could not capture the screen: ${msg}`);
       }
     } finally {
       this.isCapturing = false;
     }
+  }
+
+  private showCaptureResult(): void {
+    // The cursor is usually still on the question, and without the hold the answer would
+    // collapse before anyone could read it.
+    this.holdOpenUntilHover = true;
+    this.expand(false);
+  }
+
+  private async hideOwnWindows(): Promise<void> {
+    this.stopPoll();
+    for (const win of [this.toolbarWindow, this.dotWindow]) {
+      if (win && !win.isDestroyed()) {
+        win.hide();
+      }
+    }
+    await this.browserController.hideAll().catch(() => {});
+  }
+
+  /** Returns part of a display as a base64 JPEG, or an empty string when nothing was captured. */
+  private async grabScreen(display: Display, area: Rect, quality: number): Promise<string> {
+    try {
+      const shot = await this.bridge.captureScreen(
+        screen.dipToScreenRect(null, area),
+        CAPTURE_MAX_WIDTH,
+        CAPTURE_MAX_HEIGHT,
+        quality
+      );
+      return shot.base64;
+    } catch (gdiErr) {
+      console.warn('[windowManager] Win32 GDI capture failed, trying desktopCapturer:', gdiErr);
+    }
+
+    const scale = display.scaleFactor;
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: {
+        width: Math.max(1, Math.round(display.size.width * scale)),
+        height: Math.max(1, Math.round(display.size.height * scale)),
+      },
+    });
+    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    if (!source || source.thumbnail.isEmpty()) {
+      return '';
+    }
+    const cropped = source.thumbnail.crop({
+      x: Math.round((area.x - display.bounds.x) * scale),
+      y: Math.round((area.y - display.bounds.y) * scale),
+      width: Math.max(1, Math.round(area.width * scale)),
+      height: Math.max(1, Math.round(area.height * scale)),
+    });
+    const size = cropped.getSize();
+    const shrink = Math.min(1, CAPTURE_MAX_WIDTH / size.width, CAPTURE_MAX_HEIGHT / size.height);
+    const image =
+      shrink < 1 ? cropped.resize({ width: Math.max(1, Math.round(size.width * shrink)) }) : cropped;
+    return image.toJPEG(quality).toString('base64');
   }
 
   reopenActiveTab(): void {
@@ -959,17 +1049,19 @@ export class WindowManager {
   }
 
   resetLayout(): void {
+    const { corner, panelWidth, panelHeight, panelX, panelY, panelOpacity, dotOpacity } =
+      DEFAULT_CONFIG;
     this.configStore.update({
-      corner: 'bottom-right',
-      panelWidth: 440,
-      panelHeight: 620,
-      panelX: null,
-      panelY: null,
-      panelOpacity: 0.15,
-      dotOpacity: 0.25,
+      corner,
+      panelWidth,
+      panelHeight,
+      panelX,
+      panelY,
+      panelOpacity,
+      dotOpacity,
     });
     if (this.dotWindow && !this.dotWindow.isDestroyed()) {
-      this.dotWindow.webContents.send(IPC.DOT_OPACITY_CHANGED, 0.25);
+      this.dotWindow.webContents.send(IPC.DOT_OPACITY_CHANGED, dotOpacity);
     }
     this.positionDot();
     if (this.isPanelVisible()) {
@@ -981,7 +1073,7 @@ export class WindowManager {
         this.setToolbarBoundsSafe(toolbar);
         const phys = screen.dipToScreenRect(null, browser);
         void this.browserController.setActiveBounds(phys).catch(() => {});
-        void this.browserController.setActiveOpacity(0.15).catch(() => {});
+        void this.browserController.setActiveOpacity(panelOpacity).catch(() => {});
       }
     }
     this.broadcastState();
@@ -1028,17 +1120,7 @@ export class WindowManager {
         this.outsideSince = null;
         return;
       }
-      const cursor = screen.getCursorScreenPoint();
-      if (isPointInRect(cursor, tbBounds, CURSOR_GRACE_MARGIN_PX)) {
-        this.outsideSince = null;
-        return;
-      }
-      const now = Date.now();
-      if (this.outsideSince === null) {
-        this.outsideSince = now;
-      } else if (now - this.outsideSince >= config.collapseDelayMs) {
-        this.collapse();
-      }
+      this.collapseOnceCursorLeaves(tbBounds, config.collapseDelayMs);
       return;
     }
 
@@ -1096,16 +1178,23 @@ export class WindowManager {
       return;
     }
 
-    const cursor = screen.getCursorScreenPoint();
-    if (isPointInRect(cursor, combinedBounds, CURSOR_GRACE_MARGIN_PX)) {
+    this.collapseOnceCursorLeaves(combinedBounds, config.collapseDelayMs);
+  }
+
+  private collapseOnceCursorLeaves(bounds: Rect, delayMs: number): void {
+    if (isPointInRect(screen.getCursorScreenPoint(), bounds, CURSOR_GRACE_MARGIN_PX)) {
+      this.outsideSince = null;
+      this.holdOpenUntilHover = false;
+      return;
+    }
+    if (this.holdOpenUntilHover) {
       this.outsideSince = null;
       return;
     }
-
     const now = Date.now();
     if (this.outsideSince === null) {
       this.outsideSince = now;
-    } else if (now - this.outsideSince >= config.collapseDelayMs) {
+    } else if (now - this.outsideSince >= delayMs) {
       this.collapse();
     }
   }
@@ -1124,6 +1213,7 @@ export class WindowManager {
       this.blurRefreshTimer = null;
     }
     this.aiClient.abort();
+    this.regionSelector.cancel();
     await this.browserController.closeAll().catch(() => {});
     await this.bridge.destroy().catch(() => {});
     if (this.toolbarWindow && !this.toolbarWindow.isDestroyed()) {

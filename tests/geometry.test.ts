@@ -7,6 +7,7 @@ import {
   computeStackedOverlayLayout,
   isPointInRect,
   nextCorner,
+  regionFromDrag,
   stepOpacity,
   unionRects,
 } from '../src/shared/geometry';
@@ -157,6 +158,57 @@ describe('isPointInRect', () => {
     assert.equal(isPointInRect({ x: 150, y: 150 }, rect), true);
     assert.equal(isPointInRect({ x: 95, y: 150 }, rect, 0), false);
     assert.equal(isPointInRect({ x: 95, y: 150 }, rect, 10), true);
+  });
+});
+
+describe('regionFromDrag', () => {
+  const display = { x: 0, y: 0, width: 1920, height: 1080 };
+
+  it('turns a drag into a screen rect', () => {
+    assert.deepEqual(regionFromDrag({ x: 100, y: 50 }, { x: 400, y: 250 }, display), {
+      x: 100,
+      y: 50,
+      width: 300,
+      height: 200,
+    });
+  });
+
+  it('gives the same rect when dragging up and to the left', () => {
+    assert.deepEqual(regionFromDrag({ x: 400, y: 250 }, { x: 100, y: 50 }, display), {
+      x: 100,
+      y: 50,
+      width: 300,
+      height: 200,
+    });
+  });
+
+  it('offsets by the display position, including displays left of the primary one', () => {
+    const left = { x: -1280, y: 120, width: 1280, height: 720 };
+    assert.deepEqual(regionFromDrag({ x: 10, y: 20 }, { x: 110, y: 70 }, left), {
+      x: -1270,
+      y: 140,
+      width: 100,
+      height: 50,
+    });
+  });
+
+  it('stops at the display edge when the cursor leaves it', () => {
+    assert.deepEqual(regionFromDrag({ x: 1800, y: 1000 }, { x: 2500, y: -40 }, display), {
+      x: 1800,
+      y: 0,
+      width: 120,
+      height: 1000,
+    });
+  });
+
+  it('treats a click or a tiny drag as a cancel', () => {
+    assert.equal(regionFromDrag({ x: 100, y: 100 }, { x: 100, y: 100 }, display), null);
+    assert.equal(regionFromDrag({ x: 100, y: 100 }, { x: 107, y: 400 }, display), null);
+    assert.notEqual(regionFromDrag({ x: 100, y: 100 }, { x: 108, y: 108 }, display), null);
+  });
+
+  it('rejects coordinates that are not numbers', () => {
+    assert.equal(regionFromDrag({ x: Number.NaN, y: 0 }, { x: 100, y: 100 }, display), null);
   });
 });
 

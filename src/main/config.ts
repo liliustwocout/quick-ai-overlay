@@ -146,6 +146,9 @@ export function sanitizeConfig(raw: Partial<AppConfig> | null | undefined): AppC
   if (typeof raw.startWithWindows === 'boolean') {
     merged.startWithWindows = raw.startWithWindows;
   }
+  if (typeof raw.hotkeyNotice === 'string') {
+    merged.hotkeyNotice = raw.hotkeyNotice;
+  }
 
   return merged;
 }
@@ -154,9 +157,11 @@ export class ConfigStore {
   private config: AppConfig;
   private saveTimer: NodeJS.Timeout | null = null;
   private readonly configPath: string;
+  private readonly firstRun: boolean;
 
   constructor(customPath?: string) {
     this.configPath = customPath ?? getConfigPath();
+    this.firstRun = !fs.existsSync(this.configPath);
     this.config = this.load();
   }
 
@@ -174,6 +179,11 @@ export class ConfigStore {
       visibleProviders: [...DEFAULT_CONFIG.visibleProviders],
       aiApi: { ...DEFAULT_API_CONFIG },
     };
+  }
+
+  /** True when no config had been saved before this launch. */
+  isFirstRun(): boolean {
+    return this.firstRun;
   }
 
   get(): AppConfig {

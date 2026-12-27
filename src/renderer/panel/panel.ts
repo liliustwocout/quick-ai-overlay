@@ -19,6 +19,7 @@ interface ChatMessage {
 
 interface ScreenshotPayload {
   prompt: string;
+  label: string;
   imageBase64: string;
   imageMimeType: string;
 }
@@ -44,6 +45,14 @@ interface AppConfig {
   pinned: boolean;
 }
 
+interface ActiveHotkeys {
+  toggle: string | null;
+  captureRegion: string | null;
+  captureScreen: string | null;
+  theme: string | null;
+  pin: string | null;
+}
+
 interface PanelState {
   config: AppConfig;
   detectedBrowser: string;
@@ -51,6 +60,7 @@ interface PanelState {
   isChatMode: boolean;
   statusMessage: string | null;
   hidden: boolean;
+  hotkeys: ActiveHotkeys | null;
   providers: AIProvider[];
 }
 
@@ -73,6 +83,7 @@ interface PanelAPI {
   movePanel: (x: number, y: number) => void;
   resizePanel: (width: number, height: number) => void;
   captureAndAsk: (prompt?: string) => void;
+  captureRegion: (prompt?: string) => void;
   sendChat: (messages: ChatMessage[]) => void;
   abortChat: () => void;
   onChatChunk: (callback: (text: string) => void) => void;
@@ -119,6 +130,7 @@ const toolbarEl = document.getElementById('toolbar') as HTMLElement;
 const tabsEl = document.getElementById('tabs') as HTMLDivElement;
 const badgeEl = document.getElementById('browser-badge') as HTMLSpanElement;
 const btnReopen = document.getElementById('btn-reopen') as HTMLButtonElement;
+const btnRegion = document.getElementById('btn-region') as HTMLButtonElement;
 const btnCapture = document.getElementById('btn-capture') as HTMLButtonElement;
 const btnUrlToggle = document.getElementById('btn-url-toggle') as HTMLButtonElement;
 const btnSettings = document.getElementById('btn-settings') as HTMLButtonElement;
@@ -156,6 +168,7 @@ const btnApiSave = document.getElementById('btn-api-save') as HTMLButtonElement;
 const btnApiCancel = document.getElementById('btn-api-cancel') as HTMLButtonElement;
 
 const chatOnboarding = document.getElementById('chat-onboarding') as HTMLDivElement;
+const onboardToggle = document.getElementById('onboard-toggle') as HTMLSpanElement;
 const btnSetupKey = document.getElementById('btn-setup-key') as HTMLButtonElement;
 const btnOnboardGemini = document.getElementById('btn-onboard-gemini') as HTMLButtonElement;
 const chatMessagesEl = document.getElementById('chat-messages') as HTMLDivElement;
@@ -173,6 +186,8 @@ let draftBackend: AiApiBackend = 'gemini';
 
 interface DisplayMessage extends ChatMessage {
   error?: boolean;
+  /** Shown instead of the content when the app wrote the question itself. */
+  label?: string;
 }
 
 const messages: DisplayMessage[] = [];
@@ -277,6 +292,19 @@ function renderProviderToggles(
   }
 }
 
+function withHotkey(title: string, hotkey: string | null | undefined): string {
+  return hotkey ? `${title} (${hotkey})` : title;
+}
+
+function renderHotkeys(hotkeys: ActiveHotkeys | null, isLightText: boolean): void {
+  btnRegion.title = withHotkey('Ask About an Area', hotkeys?.captureRegion);
+  btnCapture.title = withHotkey('Ask About the Whole Screen', hotkeys?.captureScreen);
+  btnPin.title = withHotkey('Pin Open', hotkeys?.pin);
+  btnTheme.title = withHotkey(`Switch to ${isLightText ? 'Black' : 'White'} Text`, hotkeys?.theme);
+  btnCollapse.title = withHotkey('Collapse to Dot', hotkeys?.toggle);
+  onboardToggle.textContent = hotkeys?.toggle ? ` or press ${hotkeys.toggle}` : '';
+}
+
 function shortBrowserName(name: string): string {
   if (name.includes('Chrome')) return 'Chrome';
   if (name.includes('Edge')) return 'Edge';
@@ -306,9 +334,7 @@ function renderState(state: PanelState): void {
 
   const isLightText = state.config.textTheme === 'light';
   document.body.classList.toggle('theme-light', isLightText);
-  btnTheme.title = isLightText
-    ? 'Text color: White (click or Ctrl+Alt+T for Black)'
-    : 'Text color: Black (click or Ctrl+Alt+T for White)';
+  renderHotkeys(state.hotkeys, isLightText);
 
   btnPin.classList.toggle('active', state.config.pinned);
   btnReopen.classList.toggle('spinning', state.isLaunching);
@@ -447,7 +473,7 @@ function appendMessageElement(msg: DisplayMessage): HTMLDivElement {
       tag.textContent = '[Screen]';
       contentEl.appendChild(tag);
     }
-    contentEl.appendChild(document.createTextNode(msg.content));
+    contentEl.appendChild(document.createTextNode(msg.label ?? msg.content));
   }
 
   wrap.appendChild(roleEl);
@@ -537,16 +563,21 @@ window.panelAPI.onChatError((message) => {
   releaseInteractingIfIdle();
 });
 
-window.panelAPI.onScreenshotTriggered(({ prompt, imageBase64, imageMimeType }) => {
+window.panelAPI.onScreenshotTriggered(({ prompt, label, imageBase64, imageMimeType }) => {
   if (isStreaming) {
     window.panelAPI.abortChat();
     setStreaming(false);
     activeAssistantEl = null;
   }
   setMode('opacity');
+  if (chatInput.value.trim() === label) {
+    // Cleared only now, so backing out of the area picker keeps what was typed.
+    chatInput.value = '';
+  }
   const userMsg: DisplayMessage = {
     role: 'user',
     content: prompt,
+    label,
     imageBase64,
     imageMimeType,
   };
@@ -557,13 +588,14 @@ window.panelAPI.onScreenshotTriggered(({ prompt, imageBase64, imageMimeType }) =
 
 // Toolbar event bindings
 btnReopen.addEventListener('click', () => window.panelAPI.reopenTab());
-btnCapture.addEventListener('click', () => {
-  const custom = chatInput.value.trim();
-  if (custom) {
-    chatInput.value = '';
-  }
-  window.panelAPI.captureAndAsk(custom || undefined);
-});
+
+/** A question already typed in the composer goes along with the screenshot. */
+function typedQuestion(): string | undefined {
+  return chatInput.value.trim() || undefined;
+}
+
+btnRegion.addEventListener('click', () => window.panelAPI.captureRegion(typedQuestion()));
+btnCapture.addEventListener('click', () => window.panelAPI.captureAndAsk(typedQuestion()));
 btnPin.addEventListener('click', () => window.panelAPI.togglePin());
 btnTheme.addEventListener('click', () => window.panelAPI.toggleTextTheme());
 btnCollapse.addEventListener('click', () => window.panelAPI.collapse());

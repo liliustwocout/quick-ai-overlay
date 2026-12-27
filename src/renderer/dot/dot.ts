@@ -69,7 +69,7 @@ window.dotAPI
   .getInitialOpacity()
   .then(applyOpacity)
   .catch(() => {
-    applyOpacity(0.25);
+    applyOpacity(0.7);
   });
 window.dotAPI
   .getInitialTheme()

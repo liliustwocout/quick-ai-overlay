@@ -1,3 +1,5 @@
+import type { ActiveHotkeys } from './hotkeys';
+
 export type Corner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
 
 export type ProviderId = 'chat' | 'chatgpt' | 'gemini' | 'claude' | 'perplexity';
@@ -25,6 +27,8 @@ export interface ChatMessage {
 
 export interface ScreenshotPayload {
   prompt: string;
+  /** What the chat shows as the question. */
+  label: string;
   imageBase64: string;
   imageMimeType: string;
 }
@@ -66,6 +70,8 @@ export interface AppConfig {
   collapseDelayMs: number;
   pinned: boolean;
   startWithWindows: boolean;
+  /** The shortcut changes the user has already been told about. */
+  hotkeyNotice: string;
 }
 
 export interface PanelState {
@@ -75,11 +81,12 @@ export interface PanelState {
   isChatMode: boolean;
   statusMessage: string | null;
   hidden: boolean;
+  hotkeys: ActiveHotkeys | null;
   providers: AIProvider[];
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'Chỉ trả lời đáp án ngắn gọn nhất có thể, đi thẳng vào kết quả, không giải thích dài dòng trừ khi được yêu cầu.';
+  'Answer as briefly as possible and go straight to the result. Do not explain unless asked. Reply in the language the user writes in.';
 
 export const DEFAULT_API_CONFIG: AiApiConfig = {
   backend: 'gemini',
@@ -96,8 +103,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   panelHeight: 620,
   panelX: null,
   panelY: null,
-  panelOpacity: 0.15,
-  dotOpacity: 0.25,
+  panelOpacity: 1,
+  dotOpacity: 0.7,
   activeProvider: 'chat',
   visibleProviders: ['chat', 'chatgpt', 'gemini'],
   browser: 'auto',
@@ -107,6 +114,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   collapseDelayMs: 450,
   pinned: false,
   startWithWindows: false,
+  hotkeyNotice: '',
 };
 
 export const IPC = {
@@ -137,6 +145,10 @@ export const IPC = {
   PANEL_MOVE_PANEL: 'panel:move-panel',
   PANEL_RESIZE_PANEL: 'panel:resize-panel',
   PANEL_CAPTURE_AND_ASK: 'panel:capture-and-ask',
+  PANEL_CAPTURE_REGION: 'panel:capture-region',
+
+  REGION_SELECTED: 'region:selected',
+  REGION_CANCELLED: 'region:cancelled',
 
   CHAT_SEND: 'chat:send',
   CHAT_ABORT: 'chat:abort',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildApiRequest, parseSseDelta } from '../src/main/aiClient';
+import { AiClient, buildApiRequest, parseSseDelta } from '../src/main/aiClient';
+import { DEFAULT_API_CONFIG, type AiApiConfig, type ChatMessage } from '../src/shared/types';
 
 describe('buildApiRequest', () => {
   it('builds Gemini SSE request with x-goog-api-key, systemInstruction, and role mapping', () => {
@@ -158,5 +159,32 @@ describe('parseSseDelta', () => {
     assert.equal(parseSseDelta('openai', '[DONE]'), null);
     assert.equal(parseSseDelta('gemini', ''), null);
     assert.equal(parseSseDelta('gemini', '{not json'), null);
+  });
+});
+
+describe('AiClient setup errors', () => {
+  async function errorFor(config: AiApiConfig, messages: ChatMessage[]): Promise<string> {
+    let error = '';
+    await new AiClient().streamChat(config, messages, {
+      onChunk: () => assert.fail('no request should be sent'),
+      onDone: () => assert.fail('no request should be sent'),
+      onError: (message) => {
+        error = message;
+      },
+    });
+    return error;
+  }
+
+  it('explains a missing API key in English', async () => {
+    const error = await errorFor({ ...DEFAULT_API_CONFIG }, [{ role: 'user', content: 'Hi' }]);
+    assert.match(error, /No API key for gemini/);
+    assert.match(error, /Settings/);
+  });
+
+  it('explains in English that DeepSeek cannot read screenshots', async () => {
+    const error = await errorFor({ ...DEFAULT_API_CONFIG, backend: 'deepseek', apiKey: 'test-key' }, [
+      { role: 'user', content: 'Hi', imageBase64: 'AAA=', imageMimeType: 'image/jpeg' },
+    ]);
+    assert.match(error, /DeepSeek only accepts text/);
   });
 });

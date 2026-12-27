@@ -2,7 +2,8 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, nativeTheme } from 'electron';
+import { describeHotkeyChanges } from '../shared/hotkeys';
 import { isProviderId } from '../shared/providers';
 import { IPC, type AiApiConfig, type ChatMessage } from '../shared/types';
 import { ConfigStore } from './config';
@@ -29,7 +30,7 @@ function registerIpc(wm: WindowManager, tray: TrayManager): void {
   ipcMain.handle(IPC.DOT_GET_OPACITY, () => wm.getConfig().dotOpacity);
   ipcMain.handle(IPC.DOT_GET_THEME, () => wm.getConfig().textTheme);
   ipcMain.on(IPC.DOT_HOVER_ENTER, () => {
-    if (!wm.isPanelVisible() && !wm.isStealthHidden()) {
+    if (!wm.isPanelVisible() && !wm.isFullyHidden()) {
       wm.expand(false);
     }
   });
@@ -110,6 +111,34 @@ function registerIpc(wm: WindowManager, tray: TrayManager): void {
   ipcMain.on(IPC.PANEL_CAPTURE_AND_ASK, (_event, prompt: unknown) => {
     void wm.captureScreenAndAsk(typeof prompt === 'string' ? prompt : undefined);
   });
+  ipcMain.on(IPC.PANEL_CAPTURE_REGION, (_event, prompt: unknown) => {
+    void wm.captureRegionAndAsk(typeof prompt === 'string' ? prompt : undefined);
+  });
+}
+
+async function setUpHotkeys(
+  wm: WindowManager,
+  tray: TrayManager,
+  config: ConfigStore
+): Promise<void> {
+  const altGrKeys = await wm
+    .getBridge()
+    .getAltGrKeys()
+    .catch((err) => {
+      console.warn('[main] Could not read the keyboard layout:', err);
+      return [];
+    });
+  const hotkeys = registerShortcuts(wm, altGrKeys);
+  wm.setHotkeys(hotkeys);
+
+  const changes = describeHotkeyChanges(hotkeys);
+  if (changes === config.get().hotkeyNotice) {
+    return;
+  }
+  config.update({ hotkeyNotice: changes });
+  if (changes && !isSmokeTest) {
+    tray.notifyHotkeyChanges(changes);
+  }
 }
 
 async function runSmokeTest(wm: WindowManager, tempProfileRoot: string): Promise<void> {
@@ -158,6 +187,12 @@ async function runSmokeTest(wm: WindowManager, tempProfileRoot: string): Promise
   wm.resizePanel(440, 500);
   wm.collapse();
 
+  // Opened from the keyboard, the panel has to wait for the cursor instead of closing again.
+  wm.openAndHold();
+  await new Promise((resolve) => setTimeout(resolve, wm.getConfig().collapseDelayMs + 600));
+  assert.ok(wm.isPanelVisible(), 'Panel opened from the keyboard should stay open');
+  wm.collapse();
+
   await new Promise((resolve) => setTimeout(resolve, 400));
   await wm.destroy();
   try {
@@ -170,7 +205,7 @@ async function runSmokeTest(wm: WindowManager, tempProfileRoot: string): Promise
 }
 
 app.on('second-instance', () => {
-  windowManager?.expand(true);
+  windowManager?.openAndHold();
 });
 
 app.on('window-all-closed', () => {
@@ -205,6 +240,12 @@ app
     configStore = new ConfigStore(
       tempProfileRoot ? path.join(tempProfileRoot, 'config.json') : undefined
     );
+    const showWelcome = configStore.isFirstRun() && !isSmokeTest;
+    if (showWelcome) {
+      // The overlay has no background of its own, so start with the text color that suits
+      // the windows and wallpaper it will sit on.
+      configStore.update({ textTheme: nativeTheme.shouldUseDarkColors ? 'light' : 'dark' });
+    }
     let trayRef: TrayManager | null = null;
     windowManager = new WindowManager(
       configStore,
@@ -219,7 +260,10 @@ app
     await windowManager.init();
     trayManager.init();
     registerIpc(windowManager, trayManager);
-    registerShortcuts(windowManager);
+    if (showWelcome) {
+      windowManager.openAndHold();
+    }
+    await setUpHotkeys(windowManager, trayManager, configStore);
 
     if (isSmokeTest && tempProfileRoot) {
       try {
