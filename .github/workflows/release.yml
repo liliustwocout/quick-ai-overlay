@@ -41,7 +41,8 @@ jobs:
           }
           $lines = foreach ($f in $exeFiles) {
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $($f.Name)"
+            # GitHub turns spaces in asset names into dots.
+            "$hash  $($f.Name -replace ' ', '.')"
           }
           $lines | Set-Content -Path release/SHA256SUMS.txt -Encoding utf8
           Get-Content release/SHA256SUMS.txt
